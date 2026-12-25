@@ -1,0 +1,53 @@
+{
+  "name": "nscriptools",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=10"
+  },
+  "bin": {
+    "nscriptools": "bin/nscriptools.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "start": "node bin/nscriptools.mjs",
+    "web": "node bin/nscriptools.mjs web",
+    "serve": "node bin/nscriptools.mjs serve",
+    "inspect": "node bin/nscriptools.mjs inspect",
+    "unpack": "node bin/nscriptools.mjs unpack",
+    "pack": "node bin/nscriptools.mjs pack",
+    "modes": "node bin/nscriptools.mjs modes"
+  },
+  "dependencies": {
+    "iconv-lite": "0.7.2",
+    "jszip": "3.10.1",
+    "nscriptools": "link:"
+  },
+  "packageManager": "pnpm@11.7.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/popupie/nscriptools.git"
+  },
+  "homepage": "https://github.com/popupie/nscriptools#readme",
+  "bugs": "https://github.com/popupie/nscriptools/issues",
+  "keywords": [
+    "nscripter",
+    "nscript",
+    "nsa",
+    "sar",
+    "ns2",
+    "archive",
+    "unpack",
+    "pack",
+    "web-export",
+    "cli"
+  ]
+}
