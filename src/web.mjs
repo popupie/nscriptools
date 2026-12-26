@@ -3,7 +3,13 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
 import { extractEntry } from "./archive/archive.mjs";
-import { WEB_EXPORT_VERSION, WEB_SCRIPT_NAMES } from "./constants.mjs";
+import { withCombinedGame } from "./combined.mjs";
+import {
+  COMBINED_ASSET_BASE,
+  COMBINED_GAME_DIR,
+  WEB_EXPORT_VERSION,
+  WEB_SCRIPT_NAMES,
+} from "./constants.mjs";
 import {
   copyPath,
   details,
@@ -26,7 +32,6 @@ import {
   fileUrl,
   sharedWebSources,
   webFile,
-  withSharedGameAssets,
 } from "./web-assets.mjs";
 
 export async function packageNscripterGame({
@@ -45,43 +50,45 @@ export async function packageNscripterGame({
       "Web export needs 0.txt, 00.txt, or a supported nscript.dat.",
     );
   }
-  const output = resolve(
-    outputDir ?? (separate ? `${game.root} web` : join(game.root, "web")),
-  );
-  if (separate && within(game.root, output))
+  const container = game.container ?? game.root;
+  const webDir = join(container, "web");
+  const output = resolve(outputDir ?? (separate ? `${container} web` : webDir));
+  if (separate && within(container, output))
     throw new Error("Choose an output folder outside the game folder.");
-  if (!separate && output !== join(game.root, "web")) {
+  if (!separate && output !== webDir) {
     throw new Error(
       "Set the combined output to the web folder inside the game.",
     );
   }
   await noOutput(output);
-  const write = async () => {
-    const files = await sharedWebSources(game.root);
+  // The requested runtime or font may be inside the native folder we move.
+  const [browserFiles, suppliedFont] = await Promise.all([
+    loadRuntime(runtimePath).then(runtimeOutput),
+    fontPath ? readFile(resolve(fontPath)) : undefined,
+  ]);
+  const write = async (native) => {
+    const files = await sharedWebSources(native.root, webDir);
     const originalFont = files.find(
       ({ name }) => name.toLowerCase() === "default.ttf",
     );
-    const suppliedFont = fontPath && resolve(fontPath);
     const archivedFont =
       separate && !suppliedFont && !originalFont
-        ? await findArchivedFont({ root: game.root, archives: game.archives })
+        ? await findArchivedFont(native)
         : undefined;
-    const [runtime, downloadedFont] = await Promise.all([
-      loadRuntime(runtimePath),
+    const downloadedFont =
       originalFont || suppliedFont || archivedFont
         ? undefined
-        : loadDefaultFont(),
-    ]);
+        : await loadDefaultFont();
     const assets = files.filter((file) => file !== originalFont);
-    const title = game.scriptInfo.title ?? basename(game.root);
+    const title = native.scriptInfo.title ?? basename(container);
     const key = createHash("sha256")
       .update(title)
       .update("\0")
-      .update(basename(game.root))
+      .update(basename(container))
       .digest("hex")
       .slice(0, 20);
-    const prefix = separate ? "game/" : "../";
-    const args = [`--enc:${game.scriptInfo.encoding}`, "--debug:1"];
+    const prefix = separate ? "game/" : COMBINED_ASSET_BASE;
+    const args = [`--enc:${native.scriptInfo.encoding}`, "--debug:1"];
     const index = {
       title,
       gamedir: `/onsyuri/${key}`,
@@ -101,13 +108,13 @@ export async function packageNscripterGame({
       title,
       engine: "nscripter",
       layout: separate ? "separate" : "combined",
+      ...(!separate && { assetRoot: COMBINED_GAME_DIR }),
       runtime: runtimePath
         ? "Local Onscripter-Yuri"
         : `Onscripter-Yuri ${RUNTIME_VERSION}`,
       exportVersion: WEB_EXPORT_VERSION,
       hookText: true,
     };
-    const browserFiles = await runtimeOutput(runtime);
     return await newOutput(output, async (destination) => {
       if (separate) {
         index.files = await archiveWebAssets(
@@ -133,7 +140,7 @@ export async function packageNscripterGame({
         }
       }
       if (suppliedFont)
-        await copyPath(suppliedFont, join(destination, "default.ttf"));
+        await writeFile(join(destination, "default.ttf"), suppliedFont);
       else if (downloadedFont) {
         await writeFile(join(destination, "default.ttf"), downloadedFont[0]);
         await writeFile(
@@ -168,7 +175,7 @@ export async function packageNscripterGame({
       return { outputDir: destination, title };
     });
   };
-  return separate ? write() : withSharedGameAssets(game, write);
+  return separate ? write(game) : withCombinedGame(game, container, write);
 }
 
 export function jsonSource(data) {

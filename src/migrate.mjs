@@ -1,7 +1,12 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { WEB_EXPORT_VERSION } from "./constants.mjs";
+import { withCombinedGame } from "./combined.mjs";
+import {
+  COMBINED_ASSET_BASE,
+  COMBINED_GAME_DIR,
+  WEB_EXPORT_VERSION,
+} from "./constants.mjs";
 import { details, isArchivePath, noOutput } from "./files.mjs";
 import {
   loadRuntime,
@@ -17,14 +22,24 @@ import {
   sharedWebSources,
   webArchiveSources,
   webFile,
-  withSharedGameAssets,
 } from "./web-assets.mjs";
 import { findGame } from "./inspect.mjs";
 
 export async function migrateWebExport({ exportDir }) {
   const { directory, metadata } = await findWebExport(exportDir);
   const combined = metadata.layout === "combined";
-  const game = combined ? await findGame(dirname(directory)) : undefined;
+  const container = dirname(directory);
+  const nativeRoot = join(container, COMBINED_GAME_DIR);
+  const source =
+    metadata.assetRoot === COMBINED_GAME_DIR ? nativeRoot : container;
+  const game = combined ? await findGame(source) : undefined;
+  if (game && !game.scriptInfo?.verified)
+    throw new Error(
+      "The combined export needs its original NScripter game folder.",
+    );
+  const needsNativeLayout =
+    combined &&
+    (game.root !== nativeRoot || metadata.assetRoot !== COMBINED_GAME_DIR);
   const oldAssets = join(directory, ARCHIVE_ASSETS_DIR);
   const legacyAssets =
     combined && (await details(oldAssets))?.isDirectory()
@@ -56,6 +71,7 @@ export async function migrateWebExport({ exportDir }) {
   if (
     previousVersion === WEB_EXPORT_VERSION &&
     !needsMetadataRefresh &&
+    !needsNativeLayout &&
     !game?.archives.length &&
     !legacyAssets &&
     hookBytes &&
@@ -83,7 +99,7 @@ export async function migrateWebExport({ exportDir }) {
   }
   const runtime = await loadRuntime();
   const updates = await runtimeOutput(runtime);
-  const write = () =>
+  const write = (native) =>
     updateExport({
       directory,
       metadata,
@@ -91,9 +107,10 @@ export async function migrateWebExport({ exportDir }) {
       manifest,
       index,
       updates,
-      game,
+      game: native,
     });
-  if (combined) await withSharedGameAssets({ ...game, legacyAssets }, write);
+  if (combined)
+    await withCombinedGame({ ...game, legacyAssets }, container, write);
   else await write();
   return {
     migrated: true,
@@ -132,18 +149,35 @@ async function updateExport({
     }
     if (game) {
       const oldAssets = join(directory, ARCHIVE_ASSETS_DIR);
-      const sources = await sharedWebSources(game.root);
+      const sources = await sharedWebSources(game.root, directory);
       const font = index.files.find(
         ({ path }) => path.toLowerCase() === "default.ttf",
+      );
+      const nativeFont = sources.find(
+        ({ name }) => name.toLowerCase() === "default.ttf",
       );
       const shared = sources
         .filter(
           ({ name }) =>
-            !isArchivePath(name) &&
-            (!font || name.toLowerCase() !== "default.ttf"),
+            !isArchivePath(name) && name.toLowerCase() !== "default.ttf",
         )
-        .map(({ name }) => webFile({ path: name, url: fileUrl("../", name) }));
-      if (font) shared.push(font);
+        .map(({ name }) =>
+          webFile({ path: name, url: fileUrl(COMBINED_ASSET_BASE, name) }),
+        );
+      if (
+        typeof font?.url === "string" &&
+        !font.url.startsWith("../") &&
+        !font.url.startsWith(`${ARCHIVE_ASSETS_DIR}/`)
+      ) {
+        shared.push(font);
+      } else if (nativeFont) {
+        shared.push(
+          webFile({
+            path: "default.ttf",
+            url: fileUrl(COMBINED_ASSET_BASE, nativeFont.name),
+          }),
+        );
+      }
       const paths = new Set(
         shared.map(({ path }) => path.normalize("NFC").toLowerCase()),
       );
@@ -186,6 +220,7 @@ async function updateExport({
       jsonSource({
         ...metadata,
         engine: "nscripter",
+        ...(game && { assetRoot: COMBINED_GAME_DIR }),
         version: undefined,
         exportVersion: WEB_EXPORT_VERSION,
         runtime: `Onscripter-Yuri ${RUNTIME_VERSION}`,

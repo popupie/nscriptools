@@ -84,9 +84,16 @@ nscriptools web "/path/to/Game" --separate false
 nscriptools serve "/path/to/Game"
 ```
 
-Combined mode unpacks the archives in place and removes them after a successful
-export. The Windows executable and the new `web/` folder share the resulting
-unpacked assets.
+Combined mode moves the Windows executable, script, and supporting files into
+`Game/arc/`, where it unpacks the archives. The browser page in `Game/web/`
+loads those same assets. The exporter removes the packed archives after
+a successful export.
+
+```text
+Game/
+  arc/    Windows executable, script, and assets
+  web/    Browser export
+```
 
 ### Migrate an existing web export
 

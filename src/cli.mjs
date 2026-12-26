@@ -65,9 +65,8 @@ Usage
 Options
   -h, --help                      Show this help.
   -v, --version                   Show the nscriptools version.
-  -s, --separate <true|false>     Create a separate web export (default: true).
-                                   false extracts and removes archives in place.
-                                  Use false to add web/ to the game and share the files.
+  -s, --separate <true|false>      Create a separate web export (default: true).
+                                  Use false to share unpacked assets in arc/ with web/.
   -f, --font <file>               Use a local Japanese font for the website.
   -m, --migrate                   Update an existing web export in place.
 

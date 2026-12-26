@@ -158,7 +158,7 @@ export async function withSharedGameAssets(
 
   async function unpack(name, extract) {
     const parts = name.split("/");
-    if (["web", ".nscriptools-unpack"].includes(pathKey(parts[0])))
+    if (pathKey(parts[0]) === ".nscriptools-unpack")
       throw new Error(`Archive entry conflicts with the export: ${name}`);
     const filename = parts.pop();
     let directory = root;
@@ -252,10 +252,10 @@ export async function withSharedGameAssets(
   }
 }
 
-export async function sharedWebSources(root) {
+export async function sharedWebSources(root, webDir) {
   return (
     await listFiles(root, {
-      skip: (name, path) => path === join(root, "web") || skipWebFile(name),
+      skip: (name, path) => path === webDir || skipWebFile(name),
     })
   ).map((path) => ({ path, name: webPath(root, path) }));
 }

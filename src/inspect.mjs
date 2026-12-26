@@ -1,9 +1,10 @@
-import { readFile, readdir } from "node:fs/promises";
+import { lstat, readFile, readdir } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import iconv from "iconv-lite";
 
 import {
   ARCHIVE_EXTENSIONS,
+  COMBINED_GAME_DIR,
   SCRIPT_NAMES,
   WEB_SCRIPT_NAMES,
 } from "./constants.mjs";
@@ -41,6 +42,35 @@ export async function findGame(sourcePath) {
   ) {
     throw new Error(`Choose a game folder or EXE: ${path}`);
   }
+  const game = await readGameDirectory(root);
+  if (info.isDirectory() && !game.script) {
+    const nativeRoot = join(root, COMBINED_GAME_DIR);
+    const nativeDir = await lstat(nativeRoot).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (nativeDir?.isDirectory()) {
+      const nativeGame = await readGameDirectory(nativeRoot);
+      if (nativeGame.scriptInfo?.verified)
+        return { ...nativeGame, container: root };
+    }
+  }
+  if (game.script && basename(root) === COMBINED_GAME_DIR) {
+    const container = dirname(root);
+    const marker = join(container, "web", "browser-game.json");
+    if ((await details(marker))?.isFile()) {
+      const metadata = JSON.parse(await readFile(marker, "utf8"));
+      if (
+        metadata.engine === "nscripter" &&
+        metadata.layout === "combined" &&
+        metadata.assetRoot === COMBINED_GAME_DIR
+      )
+        return { ...game, container };
+    }
+  }
+  return game;
+}
+
+async function readGameDirectory(root) {
   const entries = (await readdir(root, { withFileTypes: true }))
     .filter((entry) => entry.isFile())
     .map((entry) => entry.name)

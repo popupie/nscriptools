@@ -5,6 +5,8 @@ export const PACK_MODES = [
 ];
 
 export const ARCHIVE_EXTENSIONS = new Set([".nsa", ".sar", ".ns2", ".___"]);
+export const COMBINED_GAME_DIR = "arc";
+export const COMBINED_ASSET_BASE = `../${COMBINED_GAME_DIR}/`;
 export const WEB_SCRIPT_NAMES = ["0.txt", "00.txt", "nscript.dat"];
 export const SCRIPT_NAMES = [
   "0.txt",
